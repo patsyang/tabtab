@@ -1,5 +1,5 @@
 import {esc, notify} from './core.js';
-import {effortOptions, hasSavedKey, requestModel} from './ai-client.js';
+import {modelError, effortOptions, hasSavedKey, requestModel} from './ai-client.js';
 
 export async function copyText(text) {
   try {
@@ -89,6 +89,7 @@ export function reviewRequest(host, {prompt, connections, save, proposal, templa
       send.disabled = key.disabled = true;
       model.disabled = effort.disabled = true;
       stop.disabled = false;
+      status.setAttribute('role','status');
       status.textContent = '等待回答…';
       actions.replaceChildren();
       output.textContent = '';
@@ -125,7 +126,12 @@ export function reviewRequest(host, {prompt, connections, save, proposal, templa
         }
       } catch (error) {
         status.textContent = controller.signal.aborted ? '已停止，回答未完成'
-          : error instanceof SyntaxError ? '响应格式错误' : error.message;
+          : modelError(error);
+        status.setAttribute('role','alert');
+        if (output.textContent.trim()) {
+          status.textContent += '。回答未完成';
+          action('复制部分回答', () => copyText(output.textContent));
+        }
       } finally {
         controllers.delete(controller);
         stop.disabled = true;

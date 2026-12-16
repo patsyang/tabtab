@@ -1,4 +1,5 @@
-import { change, get, listen, lock, notify, esc, imageData, modal } from './core.js';
+import { change, get, listen, lock, notify, esc, imageData, modal, download } from './core.js';
+import { importLibrary } from './ai-library.js';
 import { renderDashboard } from './app.js';
 import { desktop, editSite, engines } from './desktop.js';
 import { initial, recover, exportAll, restore } from './backup.js';
@@ -21,7 +22,7 @@ function nav(key, title) {
   return `<button data-view="${key}" title="${title}"><svg viewBox="0 0 24 24"><path d="${paths[key]}"/></svg><span>${title}</span></button>`;
 }
 $('#top').innerHTML =
-  `<strong><i></i>tabtab</strong><div class="switcher">${nav('home', '桌面')}${nav('tabs', '标签管理')}${nav('ai', 'AI 工作台')}</div>
+  `<strong><img src="icons/icon.svg" width="28" height="28" alt="">tabtab</strong><div class="switcher">${nav('home', '桌面')}${nav('tabs', '标签管理')}${nav('ai', 'AI 工作台')}</div>
 <div class="tools">${nav('notes', '笔记')}${nav('tasks', '待办')}${nav('settings', '设置')}</div>`;
 const media = matchMedia('(prefers-color-scheme: dark)');
 let prefs, home, dispose, current;
@@ -120,11 +121,20 @@ async function settings(root) {
    )
    .join('')}
  </section></div>
- <div class="stack"><div class="panel" id="model-settings"></div>
- <section class="panel stack"><h3>本地数据</h3>
- <small>包含桌面、笔记、待办、稍后阅读、AI 资料和设置。备份文件为明文，请妥善保管。</small>
- <div class="row"><button id="export">导出完整备份</button><button id="import">导入 JSON</button><button id="undo">恢复上次副本</button></div>
- <input id="backup" type="file" accept=".json" hidden></section></div></div></div>`;
+ <div class="panel" id="model-settings"></div>
+ <section class="panel stack" id="data-management"><header class="row"><h3>数据管理</h3>
+ <small>文件以明文保存，请妥善保管。完整备份不含模型 API 密钥。</small></header>
+ <div><h4>完整备份</h4>
+ <small>包含桌面、笔记、待办、AI 资料等本地数据和设置。恢复将替换当前数据。</small>
+ <div class="row"><button class="primary" id="export">导出完整备份</button><button id="import">从备份恢复</button></div>
+ <input id="backup" type="file" accept=".json" hidden></div>
+ <div><h4>AI 资料库</h4><small>包含提示词、AI 收藏及历史版本。合并导入时保留本地已有记录。</small>
+ <div class="row"><button id="export-ai">导出 AI 资料 JSON</button><button id="merge-ai">合并导入</button></div>
+ <input id="ai-file" type="file" accept=".json" hidden></div>
+ <div><h4>笔记</h4><small>包含分组、历史版本和回收站。仅供导出，恢复笔记请使用完整备份。</small>
+ <div class="row"><button id="export-notes">导出笔记 JSON</button></div></div>
+ <div id="previous-backup" hidden><h4>恢复前副本</h4><small>仅保留最近一次完整恢复前的数据，不含模型密钥。</small>
+ <div class="row"><button id="undo">恢复上次副本</button></div></div></section></div></div>`;
   for (const key of Object.keys(initial)) {
     const input = root.querySelector('#' + key);
     input.value = prefs[key];
@@ -143,6 +153,22 @@ async function settings(root) {
     e.target.value = '';
   };
   $('#undo').onclick = () => restore();
+  $('#export-ai').onclick = async () => {
+    const saved = await get('ai');
+    download('TabTab-AI.json', JSON.stringify({format: 'TabTab-AI', items: saved?.items ?? []}));
+  };
+  $('#export-notes').onclick = async () =>
+    download('TabTab-笔记.json', JSON.stringify((await get('notes')) || [], null, 2));
+  const aiFile = $('#ai-file');
+  $('#merge-ai').onclick = () => aiFile.click();
+  aiFile.onchange = () => {
+    const file = aiFile.files[0];
+    aiFile.value = '';
+    if (file) importLibrary(file);
+  };
+  const previous = $('#previous-backup');
+  previous.hidden = !await get('previous');
+  if (!root.isConnected) return;
   await models($('#model-settings'));
 }
 async function navigate(view, capture) {

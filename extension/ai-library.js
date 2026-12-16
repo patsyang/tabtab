@@ -72,12 +72,15 @@ export async function importLibrary(file) {
     if (data?.format !== 'TabTab-AI' || !Array.isArray(data.items) || !validateAI(data)) {
       throw new Error('资料库格式不匹配');
     }
-    if (!confirm(`导入 ${data.items.length} 条资料？已有 ID 将跳过。`)) return;
+    if (!confirm(`合并导入 ${data.items.length} 条 AI 资料？已有 ID 将跳过，不覆盖本地内容。`)) return;
+    let added;
     const next = await change('ai', (old = {items: []}) => {
       const existing = new Set(old.items.map(item => item.id));
-      return {items: [...data.items.filter(item => !existing.has(item.id)), ...old.items]};
+      const incoming = data.items.filter(item => !existing.has(item.id));
+      added = incoming.length;
+      return {items: [...incoming, ...old.items]};
     });
-    notify('资料已合并');
+    notify(`已导入 ${added} 条，跳过 ${data.items.length - added} 条`);
     return next.items;
   } catch (error) {
     notify('导入失败。' + error.message);

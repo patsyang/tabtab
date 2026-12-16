@@ -39,27 +39,30 @@ export async function inspectDocument(expected, command, args) {
       const demo=e.matches('[inert],[aria-hidden=true],figure,table,video,iframe,[role=img],[role=grid]');
       if(demo && e.matches('figure') && e.querySelector('img') && !e.innerText.trim())continue;
       if(demo && e.matches('table') && e.closest('figure'))continue;
+      if(demo && e.matches('[inert],[aria-hidden=true]') && !e.textContent.trim() &&
+        !e.querySelector('img,canvas,svg,video,iframe') && getComputedStyle(e).backgroundImage==='none')continue;
       const large=w>=180&&h>=88;
       if(large&&(demo||e.matches('section,article,[aria-busy=true]')&&!e.querySelector('section,article'))){
         const title=(e.querySelector('h1,h2,h3,h4,caption,figcaption')?.innerText||
           e.getAttribute('aria-label')||(e.matches('figure')&&e.innerText.trim().split('\n')[0])||heading).trim().slice(0,100);
-        const kind=demo?'演示':h>innerHeight?'待查看':'章节';
+        const kind=demo?'演示':e.matches('[aria-busy=true]')?'待查看':'章节';
         regions.push({region:id(e),title,kind,w,h});
         nodes.set(id(e),e);
       }
       if(!args.vision)continue;
-      if(e.closest('[class*="logo" i],[class*="avatar" i]'))continue;
+      const branded=e.closest('[class*="logo" i],[class*="avatar" i]');
+      if(branded && /(^|[^a-z0-9])(logo|avatar)([^a-z0-9]|$)/i.test(branded.getAttribute('class')))continue;
       const image=e.matches('img,svg,canvas');
       if(!image&&!large)continue;
       const lazy=e.dataset.src||e.dataset.lazySrc;
       const url=e.currentSrc||lazy||e.getAttribute('src')||
         getComputedStyle(e).backgroundImage.match(/^url\(["']?([^"')]+)/)?.[1];
-      if(!image&&!url||(!lazy&&Math.max(w,h)<120)||e.matches('video,iframe'))continue;
+      if(!image&&!url||(!lazy&&Math.max(w,h,e.naturalWidth||0,e.naturalHeight||0)<120)||e.matches('video,iframe'))continue;
       const label=(e.alt||e.getAttribute('aria-label')||e.closest('figure')?.querySelector('figcaption')?.innerText||heading).slice(0,100);
       if(/\b(logo|avatar|icon)\b|头像|徽标/i.test(label))continue;
       const key=id(e);
       const owner=regions.findLast(r=>nodes.get(r.region).contains(e));
-      images.push({node:key,region:owner?.region,label,w,h,resource:hash(url||e.outerHTML.slice(0,1000))});
+      images.push({mutable:e.matches('canvas,svg'),node:key,region:owner?.region,label,w,h,resource:hash(url||e.outerHTML.slice(0,1000))});
       nodes.set(key,e);
     }
   }

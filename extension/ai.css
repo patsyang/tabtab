@@ -64,7 +64,7 @@
 .ai-models :is(input:not([type=checkbox]), select) {
   width: 100%;
 }
-.ai :is(input[type=checkbox], .ai-source) {
+.ai :is(input[type=checkbox], label.ai-source) {
   cursor: pointer;
 }
 .ai .row > input:not([type=checkbox]) {
@@ -184,6 +184,31 @@
   align-items: start;
   gap: 10px;
 }
+.ai-source input[type=checkbox] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--ink);
+}
+.ai-source span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-list .ai-source button {
+  min-width: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.ai-source:has(button:hover) { background: var(--paper); }
+dialog.reference-preview { width: min(960px, 100vw); }
+.reference-preview .markdown { padding: 0; }
+.ai-source .source-kind {
+  display: inline-block;
+  margin: 0 6px 0 0;
+  padding: 0 5px;
+  border: 1px solid var(--warm-gray);
+  border-radius: 5px;
+}
 .ai-source input,
 .ai-tool-grid input {
   margin-top: 4px;
@@ -241,6 +266,34 @@
 .ai-diff {
   background: color-mix(in srgb, var(--primary) 14%, transparent);
 }
+.clip-empty {
+  align-self: center;
+  padding: 48px 12px;
+  text-align: center;
+}
+.clip-empty small { margin-top: 8px; }
+.clip-editor .ai-content > .row:first-child h3 { flex: 1; min-width: 0; }
+.clip-editor .markdown {
+  flex: none;
+  min-width: 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--warm-gray);
+  overflow-x: auto;
+}
+.clip-editor .markdown h3 { margin-bottom: 12px; }
+.clip-editor dd { white-space: pre-wrap; margin: 4px 0 12px; }
+.clip-editor dt { color: var(--muted); font-size: 13px; }
+.clip-editor .ai-toolbar {
+  padding-top: 14px;
+  border-top: 1px solid var(--warm-gray);
+}
+.clip-editor .ai-toolbar [data-fork] { margin-left: auto; }
+.clip-editor .ai-toolbar :is([data-fork], [data-md], [data-archive]) {
+  padding-inline: 6px;
+  border-color: transparent;
+  color: var(--muted);
+}
+.clip-editor .ai-toolbar button:hover:not(.primary) { color: var(--ink); }
 .ai-content { display: contents; }
 .ai-content > :is(.ai-history, .ai-actions, .ai-result) { order: 1; }
 
@@ -309,7 +362,6 @@
 .source-picker .ai-list { min-height: 96px; max-height: 40dvh; overflow-y: auto; }
 .source-picker .ai-source { display: flex; gap: 10px; }
 .source-picker .ai-source:hover { background-color: var(--paper); }
-.source-picker .ai-source span { min-width: 0; }
 .source-picker .ai-source small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .source-picker .row > small { margin-right: auto; }
 .source-picker .ai-tabs { width: 100%; background: var(--paper); border: 0; }

@@ -1,3 +1,4 @@
+import {captureVideo, youtubeId} from './youtube.js';
 import {get, esc, modal, notify} from './core.js';
 
 // 在所选页面的隔离环境执行，仅复制可见正文，不改动原页面。
@@ -83,7 +84,8 @@ export async function verifyTabs(tabs) {
         try {
           const [frame] = await chrome.scripting.executeScript({
             target: { tabId: tab.id, documentIds: [tab.documentId] },
-            func: () => location.href,
+            args:[tab.youtube?.videoId || null],
+            func: id => !id || document.querySelector('ytd-watch-flexy[video-id="' + id + '"]') ? location.href : null,
           });
           if (frame?.result === tab.url) return;
         } catch {}
@@ -94,7 +96,9 @@ export async function verifyTabs(tabs) {
 
 export const pageLimit = 2 * 1024 * 1024;
 
-export async function capture(tab) {
+export async function capture(tab, signal) {
+  const video = youtubeId(tab.url);
+  if (video !== null) return captureVideo(tab, video, pageLimit, signal);
   if (!/^(https?|file):/.test(tab.url))
     return { error: '浏览器内部页无法读取，请粘贴正文或补图。', manual: true };
   if (tab.url.startsWith('file:') && !/\.html?$/i.test(new URL(tab.url).pathname))

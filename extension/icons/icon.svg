@@ -1,14 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <!-- Rounded rectangle background in amber -->
-  <rect x="4" y="4" width="120" height="120" rx="24" ry="24" fill="#c8713a"/>
-  <!-- White "M" letter centered -->
-  <text
-    x="64"
-    y="90"
-    font-family="Georgia, serif"
-    font-size="80"
-    font-weight="bold"
-    fill="white"
-    text-anchor="middle"
-  >M</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="128" height="128">
+  <rect width="16" height="16" rx="4" fill="#191c23"/>
+  <path id="t" d="M3.5 4 6 3v2.5h1.5v2H6V10q0 1 1 1h.5v2h-1q-3 0-3-3V7.5H2v-2h1.5Z" fill="#fff"/>
+  <path d="M10 4 12.5 3v2.5H14v2h-1.5V10q0 1 1 1h.5v2h-1q-3 0-3-3V7.5H8.5v-2H10Z" fill="#ff9258"/>
 </svg>

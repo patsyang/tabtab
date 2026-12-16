@@ -7,8 +7,8 @@ function taskLines(text) {
 
 export async function reviewResults({ title, body, answer, transcript, snapshot, refs = [], model, signal, verify, initial }) {
   if (signal?.aborted) return false;
-  const sources = refs.map(({ number, title, url, kind, locations, coverage }) => {
-    const label = kind === 'note' ? '笔记' : kind === 'clip' ? 'AI 收藏' : '网页';
+  const sources = refs.map(({ number, title, url, kind, youtube, locations, coverage }) => {
+    const label = youtube ? 'YouTube 字幕' : kind === 'note' ? '笔记' : kind === 'clip' ? 'AI 收藏' : '网页';
     return `[${number}] ${label} · ${title}${url ? ` · <${url}>` : ''}` +
       (locations?.length ? ' · '+locations.join('、') : '') + (coverage ? ' · '+coverage : '');
   }).join('\n');

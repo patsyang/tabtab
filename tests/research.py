@@ -107,6 +107,13 @@ def run(browser, channel):
     expect(picker.locator('.ai-source small')).to_contain_text('收藏正文')
     picker.locator('.primary').click()
     expect(box.locator('.source-index')).to_have_text(['2','3','4'])
+    for page in pages:
+        page.evaluate("""()=>{
+          const canvas=document.querySelector('canvas')
+          const figure=document.createElement('figure')
+          canvas.replaceWith(figure)
+          figure.append('动态演示',canvas)
+        }""")
     box.locator('[data-images]').select_option('auto')
     box.locator('[aria-label=分析要求]').fill('比较资料')
     box.locator('[data-send]').click()
@@ -117,6 +124,8 @@ def run(browser, channel):
     expect(box.locator('.sources img')).to_have_count(1)
     expect(box.locator('.turns section').last).to_contain_text('本轮已发送 1 张图片')
     assert p.evaluate('requests.length')==4
+    assert p.evaluate('''requests[1].tools.every(t=>JSON.stringify(t.function.parameters.properties.source.enum)==='[2]') &&
+        !JSON.stringify(requests[1]).includes('重要笔记') && JSON.stringify(requests[3]).includes('重要笔记')''')
     box.get_by_text('总结对话到工作台',exact=True).click()
     p.locator('form.ai [name=note]').check()
     p.locator('form.ai [type=submit]').click()

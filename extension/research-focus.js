@@ -1,6 +1,6 @@
 // 同一扩展的所有抽屉共享前台使用权。
-export function foreground(source, run, signal) {
-  return navigator.locks.request('tabtab-observe',{ifAvailable:true},async lock=>{
+export function foreground(source, run, signal, queue = false) {
+  return navigator.locks.request('tabtab-observe',queue ? {signal} : {ifAvailable:true},async lock=>{
     if(!lock)throw Error('另一个会话正在查看网页，请稍后重试');
     const {tabs,windows}=chrome;
     const home=await tabs.getCurrent(), target=await tabs.get(source.id);

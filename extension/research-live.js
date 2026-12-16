@@ -5,7 +5,7 @@ import {imageData} from './core.js';
 
 export function reader({signal,vision,authorize,register}){
   const frames=new Map(), scrolls=new Map();
-  const live=s=>s.kind==='page'&&!s.edited&&s.documentId;
+  const live=s=>s.kind==='page'&&!s.edited&&!s.youtube&&s.documentId;
   async function inject(s,command,params={}){
     if(command!=='restore')signal.throwIfAborted();
     const [frame]=await chrome.scripting.executeScript({
@@ -87,14 +87,19 @@ export function reader({signal,vision,authorize,register}){
       }catch{signal.throwIfAborted();return {error:'图片读取失败，请补图'}}
     }
     if(!data)return {error:error||'未读取图片'};
-    const picture={...img,number:num,data,checked:true};
+    let picture={...img,number:num,data,checked:true};
     signal.throwIfAborted();
-    if(register&&!register(s,picture))return {error:'图片已排除或超出容量'};
-    return {picture,region:img.region,text:'图 '+s.number+'-'+num+' '+img.label};
+    if(register){
+      const accepted=register(s,picture);
+      if(accepted.error)return accepted;
+      picture=accepted;
+    }
+    return {picture,region:img.region,text:'图 '+s.number+'-'+picture.number+' '+img.label};
   }
   async function execute(name,s,a){
     if(name==='observePage'||name==='listVisuals')return {view:await observe(s)};
     if(a.observation!==undefined&&frames.get(s)?.observation!==a.observation)return {error:'已过期，请重新观察'};
+    if(s.youtube && (a.region || name==='readVisual'))return {error:'视频仅提供字幕'};
     if(name==='readVisual')return pixel(s,a.image);
     if(a.region){
       const r=await region(s,a.region);
@@ -106,7 +111,7 @@ export function reader({signal,vision,authorize,register}){
     if(error)throw Error(error);
     const pos=a.query?body.toLowerCase().indexOf(a.query.toLowerCase()):a.offset||0;
     if(pos<0)return {error:'未找到匹配内容'};
-    if(pos>body.length)throw Error('偏移超出原文');
+    if(pos>=body.length)return {text:'',next:null};
     const start=a.query?Math.max(0,pos-800):pos;
     const text=body.slice(start,start+6000);
     return {text,next:start+text.length<body.length?start+text.length:null};

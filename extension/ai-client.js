@@ -309,7 +309,7 @@ async function parseStream(body, update) {
         const choice = packet.choices?.[0];
         if (!choice) continue;
         if (choice.finish_reason) finished = choice.finish_reason === 'stop';
-        if (typeof choice.delta?.content === 'string') {
+        if (typeof choice.delta?.content === 'string' && choice.delta.content) {
           reply += choice.delta.content;
           update(reply);
         }
@@ -343,7 +343,35 @@ export async function chat(connection, key, messages, {signal, update, beforeSen
   if (effort && effort !== 'auto') payload.reasoning_effort = effort;
   await beforeSend?.();
   signal.throwIfAborted();
-  signal = AbortSignal.any([signal, AbortSignal.timeout(120000)]);
+  const idle = new AbortController();
+  let timer;
+  function reset() {
+    clearTimeout(timer);
+    timer = setTimeout(() => idle.abort(new DOMException('模型响应超时','TimeoutError')),120000);
+  }
+  reset();
+  try {
+    return await receive(url, key, payload, AbortSignal.any([signal,idle.signal]),
+      update && (text => { reset(); update(text); }), requireStream);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function modelError(error) {
+  if (error.name === 'TimeoutError' || /signal timed out/i.test(error.message))
+    return '模型响应超时，请重新发送或更换模型';
+  if (error instanceof SyntaxError) return '模型响应格式异常，请检查接口设置';
+  if (/failed to fetch|networkerror|network error/i.test(error.message))
+    return '模型连接中断，请检查网络后重新发送';
+  if (/HTTP 40[13]/.test(error.message)) return '模型访问被拒绝，请检查密钥和模型权限';
+  if (/HTTP 429/.test(error.message)) return '模型请求受限，请稍后重试';
+  if (/HTTP 5../.test(error.message)) return '模型服务暂时不可用，请稍后重试';
+  return error.message || '请求失败，请重新发送';
+}
+
+async function receive(url, key, payload, signal, update, requireStream) {
+  const {messages, tools} = payload;
   const response = await fetch(url, {
     method: 'POST', headers: headersFor(key), signal, redirect: 'error', credentials: 'omit',
     body: JSON.stringify(payload)

@@ -23,10 +23,9 @@ export async function notes() {
     '笔记',
     `<div class="journal">
  <div class="notelist"><div class="row"><button class="primary" id="new">新建</button><button id="trash">回收站</button></div>
- <input id="filter" type="search" placeholder="搜索标题或正文"><div id="entries"></div>
- <button id="batch">导出全部 JSON</button></div>
+ <input id="filter" type="search" placeholder="搜索标题或正文"><div id="entries"></div></div>
  <div class="editor"><input id="subject" placeholder="无标题笔记" maxlength="180">
- <div class="row"><button id="preview">预览</button><button id="history">历史版本</button><button id="md">导出 Markdown</button><button id="delete">移入回收站</button></div>
+ <div class="row"><button id="preview">预览</button><select id="note-group" aria-label="笔记分组"></select><button id="history">历史版本</button><button id="md">导出 Markdown</button><button id="delete">移入回收站</button></div>
  <textarea id="body" placeholder="开始书写，支持 Markdown"></textarea><article hidden class="markdown"></article>
  <div class="row"><small role="status" id="state"></small><button id="retry" hidden>重试</button></div></div></div>`,
     'drawer notebook',
@@ -39,6 +38,7 @@ export async function notes() {
     dirty = false,
     epoch = 0;
   const title = el('#subject'),
+    group = el('#note-group'),
     body = el('#body'),
     state = el('#state');
   const blank = () => ({ id: uid(), title: '', body: '', history: [], rev: 0 });
@@ -58,15 +58,48 @@ export async function notes() {
   };
   function draw() {
     const q = el('#filter').value.toLowerCase();
-    el('#entries').innerHTML =
-      list
+    const rows = list
         .filter((n) => !!n.deleted === trash && (n.title + ' ' + n.body).toLowerCase().includes(q))
-        .sort((a, b) => b.updated - a.updated)
-        .map(
-          (n) =>
-            `<button data-id="${esc(n.id)}" class="${n.id === current.id ? 'selected' : ''}">${esc(n.title || n.body.slice(0, 32) || '无标题笔记')}<small>${stamp(n.updated)}</small></button>`,
-        )
-        .join('') || '<small>暂无笔记</small>';
+        .sort((a, b) => b.updated - a.updated);
+    const groups = Map.groupBy(rows, n => n.group || '');
+    el('#entries').innerHTML = [...groups].map(([name, entries]) => {
+      const heading = name || groups.size > 1 ? `<h4 class="group-name">${esc(name || '未分组')}</h4>` : '';
+      return heading + entries.map(n =>
+        `<button data-id="${esc(n.id)}" class="${n.id === current.id ? 'selected' : ''}">${esc(n.title || n.body.slice(0, 32) || '无标题笔记')}<small>${stamp(n.updated)}</small></button>`
+      ).join('');
+    }).join('') || '<small>暂无笔记</small>';
+  }
+  let selectedGroup = '';
+  function showGroups(value) {
+    const names = new Set(list.filter(n => !n.deleted && n.group).map(n => n.group));
+    if (value) names.add(value);
+    group.replaceChildren(new Option('未分组', ''), ...[...names].sort().map(n => new Option(n, n)),
+      new Option('＋ 新建分组'));
+    selectedGroup = group.value = value;
+    group.hidden = trash;
+  }
+  group.onchange = () => {
+    if (group.selectedIndex === group.length - 1) {
+      const name = prompt('分组名称')?.trim();
+      if (!name || name === '未分组') {
+        group.value = selectedGroup;
+        return;
+      }
+      showGroups(name);
+    }
+    selectedGroup = group.value;
+    if (current.rev || pending) save();
+  };
+  function setPreview(reading) {
+    const preview = el('article');
+    title.readOnly = body.hidden = reading;
+    preview.hidden = !reading;
+    el('#preview').hidden = trash;
+    el('#preview').textContent = reading ? '编辑' : '完成';
+    if (reading) {
+      md(preview, body.value);
+      preview.scrollTop = 0;
+    }
   }
   function select(note) {
     if (dirty) return notify('请等待保存完成');
@@ -74,12 +107,10 @@ export async function notes() {
     previous = note ? { title: note.title, body: note.body, updated: note.updated } : null;
     title.value = current.title;
     body.value = current.body;
-    title.readOnly = body.readOnly = trash;
+    showGroups(current.group || '');
     el('.editor').hidden = trash && !note;
     el('#delete').textContent = trash ? '恢复笔记' : '移入回收站';
-    body.hidden = false;
-    el('article').hidden = true;
-    el('#preview').textContent = '预览';
+    setPreview(!!note);
     state.textContent = note ? '已保存 ' + stamp(note.updated) : '自动保存到本机';
     draw();
   }
@@ -95,12 +126,14 @@ export async function notes() {
         const writing = epoch;
         const draft = {
           ...current,
+          group: group.value,
           title: title.value,
           body: body.value,
           updated: Date.now(),
           rev: current.rev + 1,
         };
         let conflict = false;
+        const record = previous && (previous.title !== draft.title || previous.body !== draft.body);
         list = await change('notes', (rows = []) => {
           const i = rows.findIndex((n) => n.id === draft.id);
           const latest = rows[i];
@@ -111,13 +144,13 @@ export async function notes() {
             draft.deleted = false;
             rows.unshift(draft);
           } else {
-            if (previous) draft.history = [previous, ...current.history].slice(0, 30);
+            if (record) draft.history = [previous, ...current.history].slice(0, 30);
             if (latest) rows[i] = draft;
             else rows.unshift(draft);
           }
           return rows;
         });
-        previous = null;
+        if (record || conflict) previous = null;
         if (conflict) {
           if (writing === epoch) title.value = draft.title;
           notify('其他页面已修改，已另存冲突副本');
@@ -152,20 +185,12 @@ export async function notes() {
     title.focus();
   };
   el('#trash').onclick = () => switchList(!trash);
-  el('#preview').onclick = () => {
-    const preview = el('article');
-    preview.hidden = !preview.hidden;
-    if (!preview.hidden) md(preview, body.value);
-    body.hidden = !preview.hidden;
-    el('#preview').textContent = body.hidden ? '编辑' : '预览';
-  };
+  el('#preview').onclick = () => setPreview(!body.hidden);
   el('#md').onclick = () =>
     download(
       (title.value || '笔记') + '.md',
       title.value ? '# ' + title.value + '\n\n' + body.value : body.value,
     );
-  el('#batch').onclick = async () =>
-    download('TabTab-笔记.json', JSON.stringify((await get('notes')) || [], null, 2));
   el('#delete').onclick = async () => {
     if (dirty || !current.rev) return;
     const id = current.id,
@@ -197,7 +222,7 @@ export async function notes() {
       previous = { title: title.value, body: body.value, updated: current.updated };
       title.value = n.title;
       body.value = n.body;
-      if (body.hidden) el('#preview').click();
+      setPreview(true);
       versions.close();
       save();
     });

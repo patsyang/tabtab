@@ -53,7 +53,8 @@ function validate({ format, version, data, local }) {
     rows(
       data.notes,
       (n) =>
-        revision(n) && Number.isInteger(n.rev) && Array.isArray(n.history) && n.history.every(revision),
+        revision(n) && (n.group === undefined || text(n.group)) &&
+        Number.isInteger(n.rev) && Array.isArray(n.history) && n.history.every(revision),
     )
   );
 }
@@ -68,8 +69,8 @@ async function snapshot() {
 function values(snapshot) {
   return Object.fromEntries(keys.map((key) => [key, snapshot.data[key]]));
 }
-async function rollback(previous) {
-  await chrome.storage.local.set(previous.local);
+async function rollback(previous, keys = {}) {
+  await chrome.storage.local.set({ ...previous.local, ...keys });
   await writeBatch({ ...values(previous), pending: undefined });
 }
 export async function recover() {
@@ -94,7 +95,7 @@ export async function restore(file) {
   }
   const { desktop, notes, tasks, ai } = next.data;
   const box = modal(
-    '恢复完整备份',
+    file ? '恢复完整备份' : '恢复上次副本',
     `<div class="stack"><p>桌面 ${desktop.length} 项 · 笔记 ${notes.length} 篇 · 待办 ${tasks.length} 项 · AI 资料 ${ai?.items.length || 0} 条</p>
  <p>将替换当前数据与设置。请先保存其他页面的编辑。本机将保留一份恢复前副本，已记住的模型密钥将清除。</p>
  <button class="primary">确认替换</button></div>`,
@@ -105,12 +106,15 @@ export async function restore(file) {
     try {
       await lock(async () => {
         const previous = await snapshot();
+        // 仅在本次恢复失败时使用，不写到备份或待恢复记录。
+        const originalKeys = await chrome.storage.local.get('modelKeys');
         await writeBatch({ ...values(next), pending: previous });
         try {
           await chrome.storage.local.set({...next.local, modelKeys: []});
-          await writeBatch({ previous, pending: undefined });
+          // 从网页摘录首次进入时，桌面还未初始化。恢复的图标不再执行旧预设清理。
+          await writeBatch({ previous, pending: undefined, desktopV2: true });
         } catch (error) {
-          await rollback(previous);
+          await rollback(previous, originalKeys);
           throw error;
         }
       });

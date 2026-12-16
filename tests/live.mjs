@@ -51,3 +51,11 @@ test('拒绝额外字段、过期观察和未授权卡号，调用前终止',asy
  }
 });
 
+
+test('已到正文末尾或超出时结束读取，不中止分析', async()=>{
+  const {reader}=await import('../extension/research-live.js');
+  const {execute}=reader({signal:base.signal});
+  const s=source(1);
+  for(const offset of [s.body.length,12000])
+    assert.deepEqual(await execute('readPage',s,{offset}),{text:'',next:null});
+});
