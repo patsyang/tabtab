@@ -50,7 +50,7 @@ function defaults() {
 }
 function icon(item) {
   if (item.children)
-    return `<span class="folder">${item.children.slice(0, 4).map(icon).join('')}</span>`;
+    return `<span class="folder">${item.children.slice(0, 4).map(icon).join('') || '＋'}</span>`;
   const host = new URL(item.url).hostname;
   const index = starters.findIndex(([, domain]) => host === domain);
   const logo = ['github', 'gmail', 'youtube'][index];
@@ -63,16 +63,17 @@ function icon(item) {
     return `<span class="tile" style="--tile:${color}"><img alt="" draggable="false" class="brand" src="icons/${logo}.svg"></span>`;
   return `<span class="tile" style="--tile:${color}">${esc(Array.from(item.title.trim() || host)[0].toUpperCase())}<img draggable="false" alt="" src="${esc(item.icon || favicon(item.url))}" class="${item.icon ? 'custom' : ''}"></span>`;
 }
-export function editSite(site, save) {
+export function editSite(site, save, allowGroup = false) {
   const folder = site.children;
   const box = modal(
-    folder ? '重命名文件夹' : site.id ? '编辑快捷方式' : '添加快捷方式',
+    allowGroup ? '添加' : folder ? '重命名分组' : site.id ? '编辑快捷方式' : '添加快捷方式',
     `<form class="stack">
- <label>名称<input name="title" required maxlength="80" value="${esc(site.title)}"></label>
+ ${allowGroup ? '<div class="add-types"><button type="button" aria-pressed="true">添加网站</button><button type="button" aria-pressed="false">新建分组</button></div>' : ''}
+ <label><span>${folder ? '分组名称' : '网站名称'}</span><input name="title" required maxlength="80" value="${esc(site.title)}"></label>
  ${
    folder
      ? ''
-     : `<label>网址<input name="url" type="url" placeholder="https://" required value="${esc(site.url)}"></label>
+     : `<fieldset class="site-fields stack"><label>网址<input name="url" type="url" placeholder="https://" required value="${esc(site.url)}"></label>
  <label>图标<select name="mode">
  <option value="auto">自动获取网站图标</option>
  <option value="text">文字图标</option>
@@ -80,11 +81,22 @@ export function editSite(site, save) {
  </select></label>
  <small data-auto>优先使用浏览器中的网站图标，缺失时显示名称首字。</small>
  <label hidden data-text>文字（最多两个字）<input name="letters" value="${esc(site.letters)}" placeholder="例如：运维"></label>
- <label hidden data-file>选择图片<input name="image" type="file" accept="image/*"></label>`
+ <label hidden data-file>选择图片<input name="image" type="file" accept="image/*"></label></fieldset>`
  }
- <button class="primary">保存</button></form>`,
+ ${allowGroup ? '<div class="add-actions"><button type="button">取消</button><button class="primary">添加网站</button></div>' : '<button class="primary">保存</button>'}</form>`,
   );
   const form = box.querySelector('form');
+  const fields = form.querySelector('.site-fields');
+  const types = form.querySelectorAll('.add-types button');
+  if (allowGroup) form.querySelector('.add-actions button').onclick = () => box.close();
+  types.forEach((button, index) => button.onclick = () => {
+    types.forEach(b => b.setAttribute('aria-pressed', b === button));
+    fields.hidden = fields.disabled = index === 1;
+    form.querySelector('label span').textContent = index ? '分组名称' : '网站名称';
+    form.elements.title.placeholder = index ? '例如：工作、学习' : '';
+    form.querySelector('.primary').textContent = index ? '创建分组' : '添加网站';
+    form.elements.title.focus();
+  });
   if (!folder) {
     const mode = form.elements.mode;
     mode.value = site.icon ? 'file' : site.letters ? 'text' : 'auto';
@@ -99,7 +111,8 @@ export function editSite(site, save) {
     const title = form.elements.title.value.trim();
     if (!title) return notify('请填写名称');
     const item = { ...site, title, id: site.id || uid() };
-    if (!folder) {
+    if (fields?.disabled) item.children = [];
+    else if (!folder) {
       item.url = form.elements.url.value.trim();
       if (!webUrl(item.url)) return notify('请输入 http 或 https 网址');
       delete item.icon;
@@ -118,7 +131,55 @@ export function editSite(site, save) {
     box.close();
   };
 }
-const pageSize = 16;
+export async function addTabShortcuts(tabs, done) {
+  const folders = (await loadDesktop()).filter(item => item.children);
+  const box = modal('添加到桌面', `<form class="stack">
+    <label>保存位置<select name="destination"><option>常用</option>
+      ${folders.map(f => `<option>${esc(f.title)}</option>`).join('')}
+      <option>新建分组…</option></select></label>
+    <input name="folder" aria-label="分组名称" placeholder="分组名称" maxlength="80" hidden>
+    <small>共 ${tabs.length} 个网页，同一位置的重复网址会自动跳过。</small>
+    <button class="primary">确认添加</button></form>`);
+  const form = box.querySelector('form');
+  const {destination, folder} = form.elements;
+  destination.onchange = () => {
+    folder.hidden = destination.selectedIndex !== folders.length + 1;
+    if (!folder.hidden) folder.focus();
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const title = folder.value.trim();
+    const create = !folder.hidden;
+    if (create && !title) return notify('请填写分组名称');
+    const target = folders[destination.selectedIndex - 1];
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    let added = 0;
+    try {
+      await change('desktop', list => {
+        if (create) {
+          if (title === '常用' || list.some(i => i.children && i.title === title)) throw Error('已有同名分组，请直接选择');
+          list.push({id:uid(), title, children:[]});
+        }
+        const dest = create ? list.at(-1).children : target ? list.find(i => i.id === target.id)?.children : list;
+        if (!dest) throw Error('分组已变更，请重新选择保存位置');
+        const seen = new Set(dest.map(i => i.url));
+        for (const {url, title} of tabs) {
+          if (!webUrl(url) || seen.has(url)) continue;
+          dest.push({id:uid(), url, title:title?.trim().slice(0,80) || new URL(url).hostname});
+          seen.add(url);
+          added++;
+        }
+        return list;
+      });
+      box.close();
+      done();
+      notify(`已添加 ${added} 个快捷方式` + (added < tabs.length ? `，跳过 ${tabs.length-added} 个重复网址` : ''));
+    } finally { button.disabled = false; }
+  };
+}
+const pageSize = 20;
 export async function desktop(root, engine, saveEngine) {
   let items = await loadDesktop();
   let page = 0,
@@ -128,15 +189,17 @@ export async function desktop(root, engine, saveEngine) {
     hoverTimer,
     mergeTarget;
   root.innerHTML = `<div class="home">
- <div id="clock"></div><div id="date"></div>
+ <div id="clock"><span></span><span>:</span><span></span></div><div id="date"></div>
  <form id="search" class="row"><select aria-label="搜索引擎">${Object.keys(engines)
    .map((k) => `<option>${k}</option>`)
    .join('')}</select>
  <input type="search" aria-label="搜索" placeholder="搜索或输入网址" required><button aria-label="搜索" class="plain"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></form>
  <section id="board"></section></div>`;
+  const [hours,,minutes] = root.querySelector('#clock').children;
   const clock = () => {
     const now = new Date();
-    root.querySelector('#clock').textContent = now.toTimeString().slice(0, 5);
+    hours.textContent = now.toTimeString().slice(0, 2);
+    minutes.textContent = now.toTimeString().slice(3, 5);
     root.querySelector('#date').textContent = now.toLocaleDateString('zh-CN', {
       month: 'long',
       day: 'numeric',
@@ -181,7 +244,11 @@ export async function desktop(root, engine, saveEngine) {
     const folder = items.find((i) => i.id === folderId);
     if (!folder) folderId = null;
     const list = folder ? folder.children : items.slice(page * pageSize, (page + 1) * pageSize);
-    board.innerHTML = `${folder ? `<div class="row"><button id="back">‹ 返回桌面</button><h3>${esc(folder.title)}</h3></div>` : ''}
+    const folders = items.filter(i => i.children);
+    board.innerHTML = `${folders.length ? `<nav class="folder-tabs" aria-label="桌面分组">
+      <button id="back" aria-pressed="${!folder}">常用</button>
+      ${folders.map(f => `<button data-folder="${esc(f.id)}" aria-pressed="${folderId === f.id}" title="${esc(f.title)}">${esc(f.title)}</button>`).join('')}
+    </nav>` : ''}
  <div class="grid-sites">${list.map((i) => `<button class="site" draggable="true" data-id="${esc(i.id)}" title="${esc(i.title)}">${icon(i)}<span>${esc(i.title)}</span></button>`).join('')}
  <button class="site add"><span class="tile">＋</span><span>添加</span></button></div>
  ${!folder && pages > 1 ? `<div class="pages">${Array.from({ length: pages }, (_, n) => `<button data-page="${n}" aria-label="第 ${n + 1} 页" class="${page === n ? 'current' : ''}"></button>`).join('')}</div>` : ''}`;
@@ -218,19 +285,25 @@ export async function desktop(root, engine, saveEngine) {
     items = await change('desktop', (list) => {
       if (JSON.stringify(original) !== JSON.stringify(list)) throw Error('桌面已更新，请刷新后重试');
       fn(list);
-      return list.filter((i) => !i.children || i.children.length);
+      return list;
     });
     draw();
   }
   function add() {
     editSite({}, (item) =>
       update((list) => {
-        if (folderId) locate(list, folderId).item.children.push(item);
+        if (item.children) {
+          if (item.title === '常用' || list.some(i => i.children && i.title === item.title))
+            throw Error('分组名称已存在，请换个名称');
+          list.push(item);
+          folderId = item.id;
+        } else if (folderId) locate(list, folderId).item.children.push(item);
         else {
           list.splice((page + 1) * pageSize, 0, item);
           page = Math.floor(list.indexOf(item) / pageSize);
         }
       }),
+      true,
     );
   }
   function menu(item) {
@@ -266,8 +339,8 @@ export async function desktop(root, engine, saveEngine) {
   board.onclick = (e) => {
     const button = e.target.closest('button');
     if (!button) return;
-    if (button.id === 'back') {
-      folderId = null;
+    if (button.id === 'back' || button.dataset.folder) {
+      folderId = button.dataset.folder || null;
       draw();
       return;
     }
@@ -286,6 +359,7 @@ export async function desktop(root, engine, saveEngine) {
   board.oncontextmenu = (e) => {
     e.preventDefault();
     const id = e.target.closest('[data-id]')?.dataset.id;
+    if (e.target.closest('.folder-tabs')) return;
     if (id) menu(locate(items, id).item);
     else add();
   };

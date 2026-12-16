@@ -1,5 +1,6 @@
 import { change, esc, modal, notify, uid, webUrl } from './core.js';
 import { reviewRequest } from './ai-runner.js';
+import { addTabShortcuts } from './desktop.js';
 import { analyze, verifyTabs } from './analysis.js';
 
 let byTopic = false;
@@ -118,6 +119,9 @@ export function bindTools(groups, state, refresh) {
     <div class="row tab-actions">
       ${state?.previous && !selecting ? '<button class="plain" data-undo>撤销分组</button>' : ''}
       ${selecting ? '<button data-toggle>取消选择</button>' : `
+        <button data-desktop ${all.size ? '' : 'disabled'} title="选择网页添加到 tabtab 桌面">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17.5h7m-3.5-3.5v7"/></svg>添加到桌面</button>
+        <span class="tool-divider" aria-hidden="true"></span>
         <button data-group ${all.size ? '' : 'disabled'} title="按主题整理全部网页">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>AI 分组</button>
         <button data-toggle ${all.size ? '' : 'disabled'} title="选择网页进行总结、对比或提问">
@@ -134,11 +138,13 @@ export function bindTools(groups, state, refresh) {
     byTopic = true;
     refresh();
   };
-  toggle.onclick = () => {
-    selecting = !selecting;
+  function selectMode(mode) {
+    selecting = mode;
     selected.clear();
     refresh();
-  };
+  }
+  toggle.onclick = () => selectMode(selecting ? false : 'analysis');
+  if (!selecting) controls.querySelector('[data-desktop]').onclick = () => selectMode('desktop');
   function groupTabs() {
     const tabs = [...all.values()].filter((t) => webUrl(t.url));
     if (!tabs.length) return notify('请选择网页');
@@ -157,29 +163,37 @@ export function bindTools(groups, state, refresh) {
   bar.hidden = !selecting;
   document.getElementById('openTabsSection').classList.toggle('selecting', selecting);
   if (!selecting) return;
-  bar.innerHTML =
+  const desktop = selecting === 'desktop';
+  bar.innerHTML = desktop ? '<strong></strong><button>添加到桌面</button>' :
     '<strong></strong><button>总结</button><button>对比</button><button>提问</button>';
   const [summary, compare, ask] = bar.querySelectorAll('button');
-  summary.onclick = () => analyze([...selected.values()], '总结');
-  compare.onclick = () => analyze([...selected.values()], '对比分析');
-  ask.onclick = () => analyze([...selected.values()], '自定义提问');
+  if (desktop) summary.onclick = () => addTabShortcuts([...selected.values()], () => selectMode(false));
+  else {
+    summary.onclick = () => analyze([...selected.values()], '总结');
+    compare.onclick = () => analyze([...selected.values()], '对比分析');
+    ask.onclick = () => analyze([...selected.values()], '自定义提问');
+  }
   const checks = [];
   function update() {
     for (const { input, urls } of checks) {
       input.checked = urls.every((url) => selected.has(url));
       input.indeterminate = !input.checked && urls.some((url) => selected.has(url));
     }
-    bar.querySelector('strong').textContent = `已选 ${selected.size} / 20 页`;
-    summary.disabled = ask.disabled = !selected.size;
+    bar.querySelector('strong').textContent = `已选 ${selected.size}${desktop ? '' : ' / 20'} 页`;
+    summary.disabled = !selected.size;
+    if (desktop) return;
+    ask.disabled = !selected.size;
     compare.disabled = selected.size < 2;
   }
   function checkbox(root, urls, label) {
+    if (desktop) urls = urls.filter(webUrl);
+    if (!urls.length) return;
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.setAttribute('aria-label', label);
     input.onclick = (e) => e.stopPropagation();
     input.onchange = () => {
-      if (input.checked && new Set([...selected.keys(), ...urls]).size > 20) {
+      if (!desktop && input.checked && new Set([...selected.keys(), ...urls]).size > 20) {
         notify('最多选择 20 个网页，请逐项选择');
       } else
         for (const url of urls) {
