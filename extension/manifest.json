@@ -1,13 +1,27 @@
 {
   "manifest_version": 3,
-  "name": "Tab Out",
-  "version": "1.0.0",
-  "description": "Keep tabs on your tabs. New tab page that groups your open tabs by domain and lets you close them with style.",
-  "permissions": ["tabs", "activeTab", "storage"],
-  "chrome_url_overrides": { "newtab": "index.html" },
-  "background": { "service_worker": "background.js" },
+  "name": "tabtab",
+  "version": "0.2.0",
+  "description": "本地桌面、标签页整理、笔记与 AI 工作台",
+  "permissions": [
+    "tabs",
+    "scripting",
+    "activeTab",
+    "storage",
+    "alarms",
+    "contextMenus",
+    "favicon",
+    "unlimitedStorage"
+  ],
+  "chrome_url_overrides": {
+    "newtab": "index.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
   "action": {
-    "default_title": "Tab Out",
+    "default_title": "添加到 tabtab 桌面",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png"
@@ -17,5 +31,11 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  }
+  },
+  "optional_permissions": ["notifications"],
+  "optional_host_permissions": [
+    "file:///*",
+    "https://*/*",
+    "http://*/*"
+  ]
 }

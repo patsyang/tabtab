@@ -1,3 +1,11 @@
+import {scheduleTasks} from './reminders.js';
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === 'tasks') scheduleTasks();
+});
+chrome.runtime.onStartup.addListener(scheduleTasks);
+chrome.runtime.onInstalled.addListener(scheduleTasks);
+chrome.permissions.onAdded.addListener(scheduleTasks);
 /**
  * background.js — Service Worker for Badge Updates
  *
@@ -64,7 +72,10 @@ async function updateBadge() {
 
 // Update badge when the extension is first installed
 chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
   updateBadge();
+  chrome.contextMenus.create({id:'clip', title:'收藏选中文字到 tabtab', contexts:['selection']});
+  chrome.contextMenus.create({id:'study-shot', title:'截取可见区域到 tabtab', contexts:['page','image','video','selection','link' ]});
 });
 
 // Update badge when Chrome starts up
@@ -91,3 +102,66 @@ chrome.tabs.onUpdated.addListener(() => {
 
 // Run once immediately when the service worker first loads
 updateBadge();
+
+async function openDraft(tab, selection) {
+  if (!/^https?:/.test(tab.url)) {
+    await chrome.tabs.create({url:chrome.runtime.getURL('index.html')});
+    return;
+  }
+  const id=crypto.randomUUID();
+  const draft={title:tab.title, url:tab.url};
+  if (selection) {
+    draft.body=selection;
+    const url=new URL(tab.url);
+    draft.url=url.origin+url.pathname;
+  }
+  await chrome.storage.session.set({[id]:draft});
+  await chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#'+id});
+}
+chrome.action.onClicked.addListener(tab=>openDraft(tab));
+chrome.contextMenus.onClicked.addListener((info,tab)=>{
+  if(info.menuItemId==='clip')openDraft(tab,info.selectionText);
+  if(info.menuItemId==='study-shot')captureStudy(tab,info.pageUrl);
+});
+
+async function captureStudy(tab, pageUrl) {
+  const key = 'study-shot-' + tab.id;
+  const ticket = (await chrome.storage.session.get(key))[key];
+  if (!ticket || ticket.expires < Date.now()) {
+    await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>alert('请先在 tabtab 的来源中点击「去网页截图」，再使用右键截图。')}).catch(()=>{});
+    return;
+  }
+  const send = payload => chrome.runtime.sendMessage({type:'study-shot', token:ticket.token, ...payload});
+  async function check() {
+    const owner=await chrome.tabs.get(ticket.owner);
+    if(owner.windowId!==ticket.ownerWindow||ticket.url!==pageUrl||ticket.expires<Date.now()||
+      (await chrome.storage.session.get(key))[key]?.token!==ticket.token)throw Error();
+    const [active] = await chrome.tabs.query({active:true,windowId:tab.windowId});
+    if (active?.id !== tab.id || active.url !== pageUrl || active.pendingUrl) throw Error();
+    const [frame] = await chrome.scripting.executeScript({
+      target:{tabId:tab.id, documentIds:[ticket.documentId]}, func:()=>location.href
+    });
+    if (frame?.result !== pageUrl) throw Error();
+  }
+  try {
+    if (!await send({probe:true,url:pageUrl})) return;
+    let payload;
+    try {
+      await check();
+      const data = await chrome.tabs.captureVisibleTab(tab.windowId,{format:'png'});
+      await check();
+      payload = {data};
+    } catch {
+      payload = {error:'截图失败，页面可能已切换或刷新，请重新选择来源或粘贴截图'};
+    }
+    if (await send(payload)) {
+      const owner = await chrome.tabs.update(ticket.owner,{active:true});
+      await chrome.windows.update(owner.windowId,{focused:true});
+    }
+  } catch {
+    // 发起截图的抽屉已关闭。
+  } finally {
+    if ((await chrome.storage.session.get(key))[key]?.token === ticket.token)
+      await chrome.storage.session.remove(key);
+  }
+}

@@ -1,91 +1,61 @@
-# Tab Out
+# tabtab
 
-**Keep tabs on your tabs.**
+中文 Chrome 新标签页扩展，使用 Manifest V3。直接加载 `extension/` 目录即可运行，无需构建、账号或后台服务。
 
-Tab Out is a Chrome extension that replaces your new tab page with a dashboard of everything you have open. Tabs are grouped by domain, with homepages (Gmail, X, LinkedIn, etc.) pulled into their own group. Close tabs with a satisfying swoosh + confetti.
+## 安装与升级
 
-No server. No account. No external API calls. Just a Chrome extension.
+1. Chrome 地址栏打开 `chrome://extensions/`，开启开发者模式。
+2. 选择「加载已解压的扩展程序」，定位到本仓库的 `extension` 目录。
+3. 如果已从同一目录安装 Tab Out，点击该扩展的「重新加载」，然后打开新标签页。沿用原有的稍后阅读与归档。升级时保留原目录和浏览器用户配置。
 
----
+## 日常使用
 
-## Install with a coding agent
+- **桌面**　搜索框支持切换引擎，输入完整 HTTP 或 HTTPS 网址可直达。用加号添加网站，右键编辑或移除。图标默认自动获取，缺失时显示名称首字。也可选「文字图标」输入一到两个字，或选择本地图片。浏览网页时点击工具栏的扩展图标可将当前页添加到桌面。
+- **整理图标**　拖到两侧排序，悬停中央约 0.35 秒后松开可合并或加入文件夹。拖到网格边缘停留半秒可翻页。在文件夹内可右键移出图标。
+- **标签管理**　按域名整理跨窗口标签，点击标题跳转。可清理重复项或整组关闭。点击书签图标会先保存再关闭页面，勾选稍后阅读条目可归档。
+- **笔记**　输入即自动保存，出现「已保存」后可关闭页面。支持 Markdown 预览、搜索、最近 30 个编辑会话的历史、回收站和冲突副本。写入失败时可重试或导出当前草稿。异常退出可能丢失尚未写入的部分。
+- **待办**　顶部角标显示未完成数，面板可固定在桌面右侧。支持按状态筛选、优先级、置顶、截止时间和回收站。选择提醒时按提示授权 Chrome 通知，可到期提醒或提前 5、15、60 分钟。浏览器关闭时错过的提醒下次启动补发。
+- **设置**　支持浅色、深色、跟随系统及本地壁纸。Unsplash 图库需填写自己的 Access Key，并按提示授权访问图库。
 
-Send your coding agent (Claude Code, Codex, etc.) this repo and say **"install this"**:
+## AI 工作台
 
-```
-https://github.com/zarazhangrui/tab-out
-```
+1. 在「提示词库」编辑模板，用 `{{变量}}` 标出可填空的内容。保存后可比较版本，复制填充结果，或审阅完整请求。
+2. 在网页上选中文字，右键「收藏选中文字到 tabtab」，审阅来源、摘录后保存。在「资料问答」选择笔记或收藏，填写问题，预览后可复制到其他 AI 工具。外部回答可粘贴保存。
+3. 在「设置 → 模型连接」填写 HTTPS Base URL（如 `https://example.org/v1`）和 API Key，点击「获取模型」搜索或手填模型 ID，测试后保存。兼容旧版完整 Chat Completions 地址。推理强度选「自动」时省略该参数。流式输出默认开启。
+4. 服务商会收到已确认的请求。「记住密钥」默认关闭，开启后密钥以明文单独保存在本机，完整备份会排除密钥。更换接口地址、删除连接或恢复备份后需重新填写密钥。
 
-The agent will walk you through it. Takes about 1 minute.
+### 模型能力测试
 
----
+在「设置 → 模型连接」点击「能力测试」并确认。只发送合成数字、图像和测试工具结果，最多请求 5 次，可能产生费用。结果按接口地址、模型 ID 和推理强度记录在当前浏览器，不导出。换了服务配置或服务行为变化时请重新测试。
 
-## Features
+通过「看图后调用工具」测试后，模型可先读取图片，再选择其他网页的区域继续核对。每次分析最多 5 轮工具协商、合计 18 次调用和 1 次终答。旧版本能力结果需重新测试。仅支持文字工具的模型可以补读文字，未验证的模型不会自动收图。
 
-- **See all your tabs at a glance** on a clean grid, grouped by domain
-- **Homepages group** pulls Gmail inbox, X home, YouTube, LinkedIn, GitHub homepages into one card
-- **Close tabs with style** with swoosh sound + confetti burst
-- **Duplicate detection** flags when you have the same page open twice, with one-click cleanup
-- **Click any tab to jump to it** across windows, no new tab opened
-- **Save for later** bookmark tabs to a checklist before closing them
-- **Localhost grouping** shows port numbers next to each tab so you can tell your vibe coding projects apart
-- **Expandable groups** show the first 8 tabs with a clickable "+N more"
-- **100% local** your data never leaves your machine
-- **Pure Chrome extension** no server, no Node.js, no npm, no setup beyond loading the extension
+## 网页分析和主题分组
 
----
+- 在「标签管理 → AI 分析」跨组勾选网页，最多 20 页，重复网址合并。点击底部的总结、对比（至少两页）或提问，按站点授权后自动读取主框架可见正文。可展开「引用资料」编辑本次摘录。
+- 点击「添加资料」，按网页、笔记或 AI 收藏搜索并勾选。也可在「AI 工作台 → 资料问答」点击「添加网页联合分析」。只有选入会话的内容参与分析。移除、修改资料或取消图片后，依赖这些内容的历史问答不会再次发送。已删除、已归档或改版的本地资料需移除后重选。引用编号不会因移除而改变。
+- 默认仅提取已加载的可见文字。读取本地 HTML 时，在 Chrome 扩展管理的 tabtab 详情中开启「允许访问文件网址」，按提示授权。未授权时也可手动粘贴正文或补图。
+- 新会话默认「自动图文」。按需读取选中网页的图片、表格和界面文字。需要渲染时会临时切换标签并滚动，完成后尝试恢复。用户主动接管时停止。跨站图片按站点申请权限。手动补图需在「引用资料」预览后勾选。
+- 动态页面或图表无法还原时，选择「自动图文」，点击来源下的「去网页截图」。在 3 分钟内调整网页位置，右键选择「截取可见区域到 tabtab」。截图只保留当前可见区域，回到抽屉后预览并勾选，留意浮层遮挡。不会自动截取其他后台标签。
+- 图像在本地等比压缩至长边最多 1600 像素，候选图片编码总量限制为 32 MiB。模型根据问题按需取图，切换「仅文字」后不再附图。单次研究限 20 张，累计传输上限 48 MiB。图片不写入收藏、笔记和请求快照，快照只保留文本及图号。图文请求超限需减少图片或切换纯文字后再分段。
+- 有回答或正在生成时，关闭抽屉需要确认。「总结对话到工作台」会额外请求一次当前模型，生成当前有效问答的纪要。可预览、编辑并勾选 AI 收藏、笔记或待办，再确认写入。收藏的批注保留对应对话。来源编号检查仅能提示缺少的编号，仍需核对结论。
+- 总结、对比默认使用「网页总结」「网页对比」，提问默认留空。三个入口都能选择个人模板、填写变量或直接输入问题。内置提示词要求中文 Markdown 输出，允许用 Mermaid 代码块说明复杂关系。追问沿用对话，不重复执行首轮模板。
+- AI 回答和笔记预览按需加载本地 Mermaid 精简版，支持流程图、时序图、类图、状态图、ER 图和饼图。暂不支持的图型或布局可直接查看、复制源码。
+- 点击「编辑」可仅本次使用、保存修改或另存为副本。在提示词选择器中可以搜索、新建或管理模板。内置模板支持恢复默认，修改历史与个人模板保存在本地，随 JSON 备份迁移。
+- 单页超过 2 MiB 或合计超过 8 MiB 会提示处理，不自动截断。模型或接口明确拒绝过长请求时，可更换模型、精简资料，或手动启动分段分析。分段会发起多次请求，最后以各段摘要汇总回答，可随时停止。
+- 可在同一窗口追问，关闭后清除临时对话。回答可存为带链接的 Markdown 笔记或 AI 收藏。勾选快照可附带本轮请求，分段时保存最终汇总请求。点击「提取待办」会再次审阅并发送回答内容，勾选、修改任务后确认写入。
+- 右上角「AI 分组」整理全部可分组网页。模型接收编号、标题和域名。预览时编辑主题名可调整归属，同名合并。应用后可切换域名和主题视图或撤销最近一次分组。网址关联保存在本机并随完整备份迁移。
 
-## Manual Setup
+## 保存及恢复
 
-**1. Clone the repo**
+数据保存在当前 Chrome 用户配置的 IndexedDB 和 chrome.storage.local。设置中的「导出完整备份」生成明文 JSON，包含本地图片和 AI 资料。卸载、清除扩展数据或更换电脑前，请将文件保存到独立目录。导入时先核对摘要，再确认替换。可用「恢复上次副本」撤回最近一次恢复。
 
-```bash
-git clone https://github.com/zarazhangrui/tab-out.git
-```
+笔记单独导出的 Markdown 和笔记列表 JSON 供阅读或留存。AI 资料库另有独立 JSON 合并导入，按 ID 跳过重复条目。整机迁移使用完整备份。
 
-**2. Load the Chrome extension**
+## 来源
 
-1. Open Chrome and go to `chrome://extensions`
-2. Enable **Developer mode** (top-right toggle)
-3. Click **Load unpacked**
-4. Navigate to the `extension/` folder inside the cloned repo and select it
+基于 [Zara 的 Tab Out](https://github.com/zarazhangrui/tab-out) 开发，保留原 MIT 许可。Markdown 渲染使用本地附带的 [markdown-it](https://github.com/markdown-it/markdown-it)，许可见 [markdown-it.LICENSE](extension/vendor/markdown-it.LICENSE)。默认网站图标来自 [Simple Icons](https://simpleicons.org/)。
 
-**3. Open a new tab**
+网页正文提取使用本地附带的 [Mozilla Readability 0.6.0](https://github.com/mozilla/readability)，许可见 [Readability.LICENSE](extension/vendor/Readability.LICENSE)。
 
-You'll see Tab Out.
-
----
-
-## How it works
-
-```
-You open a new tab
-  -> Tab Out shows your open tabs grouped by domain
-  -> Homepages (Gmail, X, etc.) get their own group at the top
-  -> Click any tab title to jump to it
-  -> Close groups you're done with (swoosh + confetti)
-  -> Save tabs for later before closing them
-```
-
-Everything runs inside the Chrome extension. No external server, no API calls, no data sent anywhere. Saved tabs are stored in `chrome.storage.local`.
-
----
-
-## Tech stack
-
-| What | How |
-|------|-----|
-| Extension | Chrome Manifest V3 |
-| Storage | chrome.storage.local |
-| Sound | Web Audio API (synthesized, no files) |
-| Animations | CSS transitions + JS confetti particles |
-
----
-
-## License
-
-MIT
-
----
-
-Built by [Zara](https://x.com/zarazhangrui)
+[研究会话架构、验收范围及回归命令](tests/README.md)
